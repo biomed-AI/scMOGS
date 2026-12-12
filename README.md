@@ -1,7 +1,7 @@
 ![](Figures/Pipeline.png)
 
 # scMOGS: a cross-modality attention heterogeneous graph neural network integrating single-cell multi-omics data for elucidating cell-disease association 
-scMOGS is a model that integrates single-cell multi-omics data with GWAS summary statistics for evaluating variant impact on cells and disease-cell associations.
+scMOGS is a model that integrates single-cell multi-omics data with GWAS summary statistics for evaluating disease-cell associations.
 
 ## Installation
 
@@ -24,7 +24,7 @@ pip install -r requirements.txt
 
 The commands above use CUDA 12.1 wheels. For CPU-only execution, replace `cu121` with `cpu` in both wheel URLs and use `--device cpu` for training.
 
-Disease association uses the official **gsMap 1.73.5 quick-mode** implementation. Install it in a separate Python 3.10+ environment; it is not installed into the Python 3.9 training environment by `requirements.txt`:
+Disease association uses the official **gsMap 1.73.5 quick-mode** implementation.
 
 ~~~shell
 conda create -n gsMap python=3.11
@@ -61,7 +61,7 @@ The complete Tutorial 1–3 data bundles are hosted on [Zenodo](https://zenodo.o
 
 [Tutorial 2](Tutorial/Tutorial%202/Tutorial_2.ipynb) analyzes [GSE207334 human brain data](Data_example/Tutorial%202/brain_GSE207334) with AD GWAS GCST90027158. Set `SCMOGS_TUTORIAL2_OUTPUT` to choose the output directory.
 
-[Tutorial 3](Tutorial/Tutorial%203/Tutorial_3.ipynb) uses [preprocessed GSE201402 mouse retina data](Data_example/Tutorial%203/mouse_retina_GSE201402). It maps mouse cell–gene scores to human homologs, runs conditional S-LDSC with the GCST90475689 diabetic retinopathy GWAS, and plots associations on a UMAP. It uses the LD resources from Tutorial 2. Set `SCMOGS_TUTORIAL3_OUTPUT` to choose the output directory.
+[Tutorial 3](Tutorial/Tutorial%203/Tutorial_3.ipynb) uses [GSE201402 mouse retina data](Data_example/Tutorial%203/mouse_retina_GSE201402). It maps mouse cell–gene scores to human homologs, runs conditional S-LDSC with the GCST90475689 diabetic retinopathy GWAS. Set `SCMOGS_TUTORIAL3_OUTPUT` to choose the output directory.
 
 ## HGNN training
 The train_model.py script train a Heterogeneous Graph Neural Network (HGNN) to integrate single-cell multi-omics data and output embedding for cell, gene and peak.
@@ -114,7 +114,7 @@ python compute_score.py \
 * `--sample_name`: Sample name to reuse in the gsMap commands below; defaults to the embedding directory name.
 * `--homologs_path`: Path to the a homologous transformation file for converting the gene names. Default: ./scMOGS/mouse_human_homologs.txt
 
-CGS combines equally weighted RNA and prior-linked ATAC embedding scores, each standardized across cells. Only sampled genes are exported. The output is written to `<output_file>/<sample_name>/latent_to_gene/<sample_name>_gene_marker_score.feather`, with `HUMAN_GENE_SYM` followed by the ordered cell identifiers. For mouse input, use `--species mouse` and, if needed, `--homologs_path <mapping.tsv>`; unmapped genes are omitted and ambiguous duplicate human symbols require an unambiguous mapping. Optional `--gene_chunk` and `--threads` arguments control scoring memory and CPU usage.
+CGS combines equally weighted RNA and prior-linked ATAC embedding scores, each standardized across cells. The output is written to `<output_file>/<sample_name>/latent_to_gene/<sample_name>_gene_marker_score.feather`, with `HUMAN_GENE_SYM` followed by the ordered cell identifiers. For mouse input, use `--species mouse` and, if needed, `--homologs_path <mapping.tsv>`; unmapped genes are omitted and ambiguous duplicate human symbols require an unambiguous mapping. Optional `--gene_chunk` and `--threads` arguments control scoring memory and CPU usage.
 
 ## Disease enrichment
 To evaluate the association between cells and diseases, we employ conditional S-LDSC using the LD resources provided by gsMap.
