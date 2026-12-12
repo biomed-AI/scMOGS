@@ -102,6 +102,9 @@ def evaluate(c):
     dump(dest/'metrics.json', dict(**metrics, AUPRC_definition='sklearn average_precision_score',
         type_ranking='Exploratory raw mean Z; no type-level null calibration',
         empirical_FDP_is_not_a_guaranteed_FDR_bound=True, truth_accessed_only_for_evaluation=True))
+    if c.summary_only:
+        summary_keys = ('n_cells', 'n_positive', 'n_negative', 'AUROC', 'AUPRC')
+        metrics = {key: metrics[key] for key in summary_keys if key in metrics}
     print(json.dumps(metrics, indent=2), flush=True)
 
 
@@ -111,6 +114,8 @@ def main():
     p.add_argument('--output_dir', required=True, type=Path)
     p.add_argument('--ld_reference', type=Path, help='Matched shared/local_ld; required for ldsc/all')
     p.add_argument('--stage', choices=['train', 'score', 'ldsc', 'evaluate', 'all'], default='all')
+    p.add_argument('--summary-only', action='store_true',
+                   help='Print only cell counts, AUROC and AUPRC during evaluation')
     p.add_argument('--epochs_p1', type=int, default=100)
     p.add_argument('--epochs_p2', type=int, default=50)
     p.add_argument('--edge_retention', type=float, default=0.75)
