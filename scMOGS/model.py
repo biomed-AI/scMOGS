@@ -57,12 +57,12 @@ class HGNN(nn.Module):
             res[idx] = torch.tanh(self.type_projections[t_id](node_embedding[idx]))
 
         # Apply dropout to the result matrix
-        node_states = self.drop(res)
+        node_states = self.drop(res) 
         del res
 
         for gc in self.graph_layers:
             node_states = gc(node_states, node_type, edge_index, edge_type, bridge=bridge)
-        return node_states
+        return node_states 
 
 
 def cluster_loss(x,target,smoothing=.1):
