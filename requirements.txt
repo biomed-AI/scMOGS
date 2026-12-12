@@ -14,3 +14,7 @@ torch_sparse==0.6.18
 torch_scatter==2.1.2
 leidenalg==0.10.2
 pyarrow==17.0.0
+threadpoolctl==3.5.0
+h5py==3.11.0
+# Association: install gsMap==1.73.5 in a separate Python >=3.10 environment.
+# Select it with --gsmap_python or GSMAP_PYTHON; see README.md.

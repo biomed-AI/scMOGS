@@ -1,0 +1,6 @@
+{
+  "reference_dir": "Data_example/Tutorial 1/simulation_reference",
+  "rscript": "Rscript",
+  "description": "Bundled portable simulation resources; paths are relative to the repository root",
+  "runtime_uses_this_file_automatically": false
+}

@@ -1,0 +1,34 @@
+{
+  "source_files": {
+    "scdesign3_fitting/V4_scDesign3_10class#3Pos/prepare_scdesign3.py": "0a08986de787dcd9b8cc1742dff5ebe3c8668c9fecd2e05232da58c8998ab9ca",
+    "scdesign3_fitting/V4_scDesign3_10class#3Pos/fit_scdesign3_block_impl.R": "d52fb3055f7ad9ba19b7c43aa98d6fcf370f97f7ac0ea4a499a36b58f18453ad",
+    "scdesign3_fitting/V4_scDesign3_10class#3Pos/run_scdesign3.py": "84163196ffa08c3a3f50107dfbfb7f2fb6848b46b66b52dfce49ca3c3c08d2a7",
+    "causal_simulation/V4_scDesign3_200PG_50SNP_LF1.0_10class#3Pos_ActX2#0_v2/generate_paired.py": "dbe8e93beb7aae31a07af20a6b539c2ec4bad4daf1e710f37019e84598e26ef4",
+    "causal_simulation/V4_scDesign3_200PG_50SNP_LF1.0_10class#3Pos_ActX2#0_v2/prepare_actx.py": "53fede8d8afb6a03a5cdbda44887c0e593d0753afad60a4f32bfc0845ebbce0e",
+    "causal_simulation/V4_scDesign3_200PG_50SNP_LF1.0_10class#3Pos_ActX2#0_v2/fast_counts.py": "594d07ee29a422424990d6d8261c4df3109535f0069007398e4fd6e8f8f3f2e6",
+    "causal_simulation/V4_scDesign3_200PG_50SNP_LF1.0_10class#3Pos_ActX2#0_v2/simulation/scmogs_sim/genetics.py": "d82bd791afefcdb147686ffdb8087a5cdaefeab612a823b80b9bbc9df6693321",
+    "causal_simulation/V4_scDesign3_200PG_50SNP_LF1.0_10class#3Pos_ActX2#0_v2/simulation/scmogs_sim/local_ld.py": "d873693e2c0b0eabcb0bd455862818a8ca94007764585913f1d4c0c909fa2110",
+    "causal_simulation/V4_scDesign3_200PG_50SNP_LF1.0_10class#3Pos_ActX2#0_v2/SIMULATION_WORKFLOW.md": "893747b223235123dd04be87e986c95b691ea0ed11b670da4381435206056dac"
+  },
+  "mechanisms_retained": [
+    "NB type-only marginals and within-block type-specific Gaussian copula",
+    "Signed joint SNP-to-peak-to-gene-to-trait effects",
+    "Independent 1Mb bins with matched empirical EUR LD",
+    "Fixed-quantile state and genetic interventions",
+    "Actual activated-cell truth; inactive counts unchanged",
+    "Paired and nested PG/LF scans"
+  ],
+  "packaging_changes": [
+    "Configurable AnnData inputs, paths, counts and simulation parameters",
+    "Fresh deterministic architectures/program draws, without archived parent-run dependencies",
+    "Explicit custom feature-coordinate support",
+    "Model inputs isolated from GWAS and truth",
+    "Configurable number of randomly selected activated cell types and within-type fractions",
+    "Bundled portable simulation reference and executable Jupyter tutorial"
+  ],
+  "archived_cases_reproduced_byte_for_byte": false,
+  "source_experiment_id": "V4_scDesign3_200PG_50SNP_LF1.0_10class#3Pos_ActX2#0_v2",
+  "source_code_archive": "causal_simulation/V4_scDesign3_200PG_50SNP_LF1.0_10class#3Pos_ActX2#0_v2",
+  "scdesign3_fitting_archive": "scdesign3_fitting/V4_scDesign3_10class#3Pos",
+  "source_identifiers_are_archive_relative": true
+}

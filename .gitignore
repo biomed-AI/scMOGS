@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+outputs/
+results/
+.venv/
+
+# Tutorial data is hosted on Zenodo.
+Data_example.zip

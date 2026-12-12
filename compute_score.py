@@ -1,145 +1,130 @@
-import os
+"""Calculate cell–gene scores and export the gsMap marker-score file."""
+import argparse
+import json
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
-import anndata as ad
-import argparse
-import torch
-import torch.cuda as cuda
-from torch import nn
-from torch.autograd import Variable
-import torch.distributions as D
-import torch.nn.functional as F
-from scipy.io import mmread, mmwrite
-from collections import defaultdict
-from sklearn.preprocessing import MinMaxScaler, StandardScaler
+import pyarrow as pa
+import pyarrow.ipc as ipc
+import scipy.sparse as sp
+from scipy.io import mmread
+from threadpoolctl import threadpool_limits
 
-def mkdir(path):
-    if not os.path.exists(path):
-        os.mkdir(path)
+from scMOGS.tools import read_names, digest, dump_json
 
-def compute_CGS(data_dir, result_dir, save_dir, species, homologs_path):
-    indices_path = os.path.join(result_dir, 'indices.npy')
-    indices = np.load(indices_path, allow_pickle=True)
-    gene_index_list = []
-    cell_index_list = []
-    peak_index_list = []
-    for a in range(len(indices)):
-        gene_index_list = gene_index_list + list(indices[a]['gene_index'])
-        cell_index_list = cell_index_list + list(indices[a]['cell_index'])
-        peak_index_list = peak_index_list + list(indices[a]['peak_index'])
 
-    gene_cell_embedding_path = os.path.join(result_dir, 'gene_cell_embedding.npy')
-    peak_cell_embedding_path = os.path.join(result_dir, 'peak_cell_embedding.npy') 
-    pred_label_path = os.path.join(result_dir, 'pred.npy') 
-    
-    gene_name_path = os.path.join(data_dir, 'Gene_names.tsv') 
-    cell_name_path = os.path.join(data_dir, 'Cell_names.tsv') 
-    peak_name_path = os.path.join(data_dir, 'Peak_names.tsv') 
-    gene_peak_path = os.path.join(data_dir, 'Gene_Peak.mtx') 
-    print("Reading file...")
-    gene_names = pd.read_csv(gene_name_path, header=None)[0].tolist()
-    cell_names = pd.read_csv(cell_name_path, header=None)[0].tolist()
-    peak_names = pd.read_csv(peak_name_path, header=None)[0].tolist()
-    gene_peak = mmread(gene_peak_path).toarray()
+def zrows(x):
+    x = x - x.mean(1, keepdims=True)
+    sd = x.std(1, keepdims=True)
+    return x / np.where(sd > 0, sd, 1)
 
-    pred_label = np.load(pred_label_path)
 
-    gene_cell_embedding = np.load(gene_cell_embedding_path)
-    peak_cell_embedding = np.load(peak_cell_embedding_path)
+def score_rows(cell_embedding, gene_embedding, peak_embedding, prior, rows):
+    """Equal-weight RNA and prior-linked ATAC scores, standardized across cells."""
+    rna = zrows(gene_embedding[rows] @ cell_embedding.T)
+    # Associativity avoids materializing a peaks-by-cells matrix.
+    atac = zrows((prior[rows] @ peak_embedding) @ cell_embedding.T)
+    return 0.5 * rna + 0.5 * atac
 
-    gene_cell_embedding = F.log_softmax(torch.tensor(gene_cell_embedding), -1).numpy()
-    peak_cell_embedding = F.log_softmax(torch.tensor(peak_cell_embedding), -1).numpy()
-    print("Computing score...")
-    gene_to_indices = defaultdict(list)
-    for idx, gene in enumerate(gene_index_list):
-        gene_to_indices[gene].append(idx)
 
-    peak_to_indices = defaultdict(list)
-    for idx, peak in enumerate(peak_index_list):
-        peak_to_indices[peak].append(idx)
-        
-    unique_genes = list(gene_to_indices.keys())
-    unique_peaks = list(peak_to_indices.keys())
+def compute_CGS(data_dir, result_dir, save_dir, species='human', homologs_path=None,
+                sample_name=None, gene_chunk=256):
+    source, result, workdir = [Path(p).resolve() for p in [data_dir, result_dir, save_dir]]
+    sample_name = sample_name or result.name
+    if not sample_name or sample_name in ('.', '..') or '/' in sample_name or '\\' in sample_name:
+        raise ValueError('sample_name must be a single directory name')
+    if species not in ('human', 'mouse') or gene_chunk < 1:
+        raise ValueError('species must be human or mouse, and gene_chunk must be positive')
+    names = {key: read_names(source/(key+'_names.tsv')) for key in ['Cell', 'Gene', 'Peak']}
+    for key, identifiers in names.items():
+        if not identifiers.equals(read_names(result/(key+'_names.tsv'))):
+            raise ValueError(key+' identifier order differs from the training input')
+    config = json.loads((result/'training_config.json').read_text())
+    # Use the exact prior representation fingerprinted during training.
+    prior_name = 'Gene_Peak.mtx' if 'Gene_Peak.mtx' in config['input_sha256'] else 'Gene_Peak.mtx.gz'
+    for name in [prior_name, 'Gene_names.tsv', 'Peak_names.tsv', 'Cell_names.tsv']:
+        if digest(source/name) != config['input_sha256'][name]:
+            raise ValueError(name+' has changed since training')
+    prior = sp.csr_matrix(mmread(source/prior_name), dtype=np.float32)
+    prior.sum_duplicates()
+    prior.eliminate_zeros()
+    if prior.shape != (len(names['Gene']), len(names['Peak'])):
+        raise ValueError('Gene–peak prior dimensions do not match identifiers')
+    embeddings = [np.load(result/(kind+'_embedding.npy'), mmap_mode='r')
+                  for kind in ['cell', 'gene', 'peak']]
+    for x, key in zip(embeddings, ['Cell', 'Gene', 'Peak']):
+        if x.ndim != 2 or x.shape[0] != len(names[key]) or not np.isfinite(x).all():
+            raise ValueError('Invalid '+key+' embedding')
+    if len({x.shape[1] for x in embeddings}) != 1:
+        raise ValueError('Embedding dimensions differ')
+    counts = np.load(result/'gene_sampling_counts.npy')
+    if counts.shape != (len(names['Gene']),):
+        raise ValueError('Gene sampling count dimensions differ')
+    used = np.flatnonzero(counts > 0)
+    symbols = names['Gene'][used].to_numpy()
+    if species == 'mouse':
+        path = Path(homologs_path) if homologs_path else Path(__file__).parent/'scMOGS/mouse_human_homologs.txt'
+        homologs = pd.read_csv(path, sep='\t', dtype=str)
+        mapping = dict(zip(homologs['MOUSE_GENE_SYM'], homologs['HUMAN_GENE_SYM']))
+        mapped = pd.Index(symbols).map(mapping)
+        keep = ~pd.isna(mapped) & (mapped != '')
+        used, symbols = used[keep], mapped[keep].to_numpy()
+        if pd.Index(symbols).has_duplicates:
+            raise ValueError('Multiple scored mouse genes map to the same human symbol; '
+                             'supply an unambiguous homologs_path mapping')
+    if not len(used):
+        raise ValueError('No sampled genes remain after gene mapping')
+    if 'HUMAN_GENE_SYM' in names['Cell']:
+        raise ValueError('A cell identifier conflicts with the HUMAN_GENE_SYM output column')
+    directory = workdir/sample_name/'latent_to_gene'
+    directory.mkdir(parents=True, exist_ok=True)
+    target = directory/(sample_name+'_gene_marker_score.feather')
+    temporary = target.with_suffix('.feather.partial')
+    schema = pa.schema([pa.field('HUMAN_GENE_SYM', pa.string())] +
+                       [pa.field(str(name), pa.float32()) for name in names['Cell']])
+    print('Computing CGS for %d genes and %d cells...' % (len(used), len(names['Cell'])), flush=True)
+    try:
+        # Feather V2 uses the Arrow IPC file format. Write row batches to limit RAM.
+        with pa.OSFile(str(temporary), 'wb') as sink:
+            options = ipc.IpcWriteOptions(compression='lz4')
+            with ipc.new_file(sink, schema, options=options) as writer:
+                for lo in range(0, len(used), gene_chunk):
+                    hi = min(lo+gene_chunk, len(used))
+                    values = score_rows(*embeddings, prior, used[lo:hi]).astype(np.float32)
+                    if not np.isfinite(values).all():
+                        raise FloatingPointError('Nonfinite cell–gene scores')
+                    arrays = [pa.array(symbols[lo:hi], type=pa.string())]
+                    arrays += [pa.array(values[:, j], type=pa.float32()) for j in range(values.shape[1])]
+                    writer.write_batch(pa.RecordBatch.from_arrays(arrays, schema=schema))
+        temporary.replace(target)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+    dump_json(directory/'score_summary.json', dict(sample_name=sample_name, species=species,
+              n_genes=len(used), n_cells=len(names['Cell']), RNA_weight=0.5, ATAC_weight=0.5,
+              input_order_preserved=True, marker_score_file=target.name))
+    print('CGS saved to', target, flush=True)
+    return target
 
-    unique_gene_cell_embedding = np.zeros((len(unique_genes), gene_cell_embedding.shape[1]))
-    unique_peak_cell_embedding = np.zeros((len(unique_peaks), peak_cell_embedding.shape[1]))
-    all_peak_cell_embedding = np.zeros((len(peak_names), peak_cell_embedding.shape[1]))
-
-    for i, gene in enumerate(unique_genes):
-        rows = gene_cell_embedding[gene_to_indices[gene]]  
-        unique_gene_cell_embedding[i] = rows.mean(axis=0)  
-
-    for i, peak in enumerate(unique_peaks):
-        rows = peak_cell_embedding[peak_to_indices[peak]]  
-        unique_peak_cell_embedding[i] = rows.mean(axis=0)
-        all_peak_cell_embedding[peak] = rows.mean(axis=0)
-    
-    GeneaggPeak_cell_embed = np.matmul(all_peak_cell_embedding.T, gene_peak.T).T
-    unique_GeneaggPeak_cell_embedding = np.zeros((len(unique_genes), gene_cell_embedding.shape[1]))
-    for i, gene in enumerate(unique_genes):
-        unique_GeneaggPeak_cell_embedding[i] = GeneaggPeak_cell_embed[gene]
-
-    scaler = MinMaxScaler(feature_range=(0, 1))  
-    zscore_scaler = StandardScaler()
-
-    unique_gene_cell_embedding = zscore_scaler.fit_transform(unique_gene_cell_embedding.T).T  
-    unique_GeneaggPeak_cell_embedding = zscore_scaler.fit_transform(unique_GeneaggPeak_cell_embedding.T).T 
-
-    sum_unique_gene_cell_embedding = 0.8*unique_gene_cell_embedding + 0.2*unique_GeneaggPeak_cell_embedding
-
-    unique_labels = np.unique(pred_label)  
-    num_classes = len(unique_labels)       
-    num_genes = unique_gene_cell_embedding.shape[0]
-
-    gene_names2 = [gene_names[index] for index in unique_genes]
-    cell_names2 = [cell_names[index] for index in cell_index_list]
-
-    save_dir1 = os.path.join(save_dir, os.path.basename(result_dir))
-    mkdir(save_dir1)
-    mkdir(os.path.join(save_dir1, 'latent_to_gene'))
-    sum_unique_gene_cell_embedding_save_path = os.path.join(save_dir1, 'latent_to_gene', os.path.basename(save_dir1)+'_gene_marker_score.feather')
-
-    if species=='human':
-        mk_score_df = pd.DataFrame(sum_unique_gene_cell_embedding, index=gene_names2, columns=cell_names2)
-        mk_score_df.reset_index(inplace=True)
-        mk_score_df.rename(columns={"index": "HUMAN_GENE_SYM"}, inplace=True)
-        mk_score_df.to_feather(sum_unique_gene_cell_embedding_save_path)
-    elif species=='mouse':
-        homologs_df = pd.read_csv(homologs_path, sep='\t')
-        homologs_dict = dict(zip(homologs_df['MOUSE_GENE_SYM'], homologs_df['HUMAN_GENE_SYM']))
-        gene_names3 = []
-        abandon_gene_name_index = []
-        use_gene_name_index = []
-        for gene in gene_names2:
-            if gene in list(homologs_dict.keys()):
-                human_gene = homologs_dict[gene]
-                gene_names3.append(human_gene)
-                use_gene_name_index.append(gene_names2.index(gene))
-            else:
-                abandon_gene_name_index.append(gene_names2.index(gene))
-        
-        mk_score_df = pd.DataFrame(sum_unique_gene_cell_embedding[use_gene_name_index,:], index=gene_names3, columns=cell_names2)
-        mk_score_df.reset_index(inplace=True)
-        mk_score_df.rename(columns={"index": "HUMAN_GENE_SYM"}, inplace=True)
-        
-    print("Finish")
 
 def main():
-    parser = argparse.ArgumentParser(description='Computing the cell-gene interaction score')
-    parser.add_argument('--input_file', type=str) #Path to the input dataset directory
-    parser.add_argument('--embedding_file', type=str) #Path to the directory where the embeddings is saved
-    parser.add_argument('--output_file', type=str) #Path to the directory where the score matrix will be saved
-    parser.add_argument('--species', type=str, default='human') #human or mouse
-    parser.add_argument('--homologs_path', type=str, default='./scMOGS/mouse_human_homologs.txt') #Path to the a homologous transformation file for converting the gene names
-    args = parser.parse_args()
+    p = argparse.ArgumentParser(description='Computing the cell–gene interaction score')
+    p.add_argument('--input_file', required=True, help='Input dataset directory')
+    p.add_argument('--embedding_file', required=True, help='Directory containing trained embeddings')
+    p.add_argument('--output_file', required=True, help='gsMap work directory')
+    p.add_argument('--species', choices=['human', 'mouse'], default='human')
+    p.add_argument('--homologs_path', default=str(Path(__file__).parent/'scMOGS/mouse_human_homologs.txt'))
+    p.add_argument('--sample_name', help='Sample name; defaults to the embedding directory name')
+    p.add_argument('--gene_chunk', type=int, default=256, help='Genes per scoring block')
+    p.add_argument('--threads', type=int, default=2)
+    args = p.parse_args()
+    if args.threads < 1 or args.gene_chunk < 1:
+        p.error('threads and gene_chunk must be positive')
+    with threadpool_limits(limits=args.threads):
+        compute_CGS(args.input_file, args.embedding_file, args.output_file, args.species,
+                    args.homologs_path, args.sample_name, args.gene_chunk)
 
-    input_file = args.input_file
-    embedding_file = args.embedding_file
-    output_file = args.output_file
-    species = args.species
-    homologs_path = args.homologs_path
-    compute_CGS(input_file, embedding_file, output_file, species, homologs_path)
 
-
-if __name__ == "__main__":
+if __name__ == '__main__':
     main()
