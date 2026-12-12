@@ -15,10 +15,10 @@ https://github.com/biomed-AI/scMOGS/blob/main/Data_example/README.md
    :maxdepth: 2
    :caption: Tutorials and simulation guide
 
-   ../Tutorial/Tutorial 1/Tutorial_1
-   ../Tutorial/Tutorial 2/Tutorial_2
-   ../Tutorial/Tutorial 3/Tutorial_3
-   ../simulation/README
+   Tutorial/Tutorial 1/Tutorial_1
+   Tutorial/Tutorial 2/Tutorial_2
+   Tutorial/Tutorial 3/Tutorial_3
+   simulation/README
 
 Project documentation
 ---------------------

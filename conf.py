@@ -3,7 +3,7 @@ copyright = "scMOGS contributors"
 author = "scMOGS contributors"
 
 extensions = ["myst_nb"]
-root_doc = "docs/index"
+root_doc = "index"
 source_suffix = {
     ".rst": "restructuredtext",
     ".ipynb": "myst-nb",
