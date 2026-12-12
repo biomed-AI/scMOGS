@@ -1,9 +1,8 @@
 # scMOGS example data
 
-This repository contains six basic model-input files directly under this
-directory. The complete Tutorial 1–3 datasets, including the paired RNA/ATAC
-reference data, GWAS summary statistics, simulation references and gsMap LD
-resources, are distributed separately on Zenodo.
+The complete Tutorial 1–3 datasets, including the paired RNA/ATAC reference
+data, GWAS summary statistics, simulation references and gsMap LD resources,
+are available on Zenodo.
 
 Download the tutorial data archive from:
 
