@@ -57,7 +57,7 @@ Pass that environment's Python executable through `--gsmap_python`, or set `GSMA
 
 The complete Tutorial 1–3 data bundles are hosted on [Zenodo](https://zenodo.org/records/25096155), separately from this GitHub repository. Download Data_example.zip and extract it in the repository root with unzip Data_example.zip. See the [data index](Data_example/README.md) for bundle contents.
 
-[Tutorial 1](Tutorial/Tutorial%201/Tutorial_1.ipynb) fits scDesign3 to paired PBMC data, generates simulated multi-omics data and GWAS summary statistics, and evaluates cell prioritization after scMOGS training, cell–gene scoring and S-LDSC. The notebook includes saved analysis outputs.
+[Tutorial 1](Tutorial/Tutorial%201/Tutorial_1.ipynb) fits scDesign3 to paired PBMC data, generates simulated multi-omics data and GWAS summary statistics, and evaluates cell prioritization after scMOGS training, cell–gene scoring and S-LDSC.
 
 [Tutorial 2](Tutorial/Tutorial%202/Tutorial_2.ipynb) analyzes [GSE207334 human brain data](Data_example/Tutorial%202/brain_GSE207334) with AD GWAS GCST90027158. Set `SCMOGS_TUTORIAL2_OUTPUT` to choose the output directory.
 
