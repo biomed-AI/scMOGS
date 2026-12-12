@@ -199,7 +199,6 @@ def main():
                 reference_plot_only=args.reference_coordinates is not None)
     save_json(str(prefix) + '_plot_metadata.json', info)
     export_summaries(frame, args.input_dir, args.output_dir)
-    print(json.dumps(info, indent=2), flush=True)
     print('Saved AD UMAP (PNG/PDF) and descriptive summaries.', flush=True)
 
 
